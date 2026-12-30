@@ -18,13 +18,19 @@ package org.terasoluna.gfw.web.mvc.support;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
+import java.lang.reflect.Field;
+import java.util.Collections;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
+import org.mockito.InOrder;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.mock.web.MockHttpServletRequest;
+import org.springframework.web.servlet.support.RequestDataValueProcessor;
 import jakarta.servlet.http.HttpServletRequest;
 
 public class CompositeRequestDataValueProcessorTest {
@@ -170,6 +176,81 @@ public class CompositeRequestDataValueProcessorTest {
         String result = compositeRequestDataValueProcessor.processUrl(request,
                 "http://localhost:8080/test");
         assertThat(result).isEqualTo("http://localhost:8080/test");
+    }
+
+    @Test
+    public void testProcessorListsPreserveOrder() throws Exception {
+        RequestDataValueProcessorAdaptor processorA = mock(RequestDataValueProcessorAdaptor.class);
+        RequestDataValueProcessorAdaptor processorB = mock(RequestDataValueProcessorAdaptor.class);
+        RequestDataValueProcessorAdaptor processorC = mock(RequestDataValueProcessorAdaptor.class);
+
+        RequestDataValueProcessor[] processors = {processorA, processorB, processorC};
+        compositeRequestDataValueProcessor =
+                new CompositeRequestDataValueProcessor(processors);
+
+        assertThat(processors).containsExactly(processorA, processorB, processorC);
+
+        Field processorsField =
+                CompositeRequestDataValueProcessor.class.getDeclaredField("processors");
+        processorsField.setAccessible(true);
+        @SuppressWarnings("unchecked")
+        List<RequestDataValueProcessor> forward =
+                (List<RequestDataValueProcessor>) processorsField
+                        .get(compositeRequestDataValueProcessor);
+        assertThat(forward).containsExactly(processorA, processorB, processorC);
+
+        Field reversedProcessorsField =
+                CompositeRequestDataValueProcessor.class.getDeclaredField("reversedProcessors");
+        reversedProcessorsField.setAccessible(true);
+        @SuppressWarnings("unchecked")
+        List<RequestDataValueProcessor> reversed =
+                (List<RequestDataValueProcessor>) reversedProcessorsField
+                        .get(compositeRequestDataValueProcessor);
+        assertThat(reversed).containsExactly(processorC, processorB, processorA);
+    }
+
+    @Test
+    public void testProcessUrlInvokesProcessorsInForwardOrder() {
+        RequestDataValueProcessorAdaptor processorA = mock(RequestDataValueProcessorAdaptor.class);
+        RequestDataValueProcessorAdaptor processorB = mock(RequestDataValueProcessorAdaptor.class);
+        RequestDataValueProcessorAdaptor processorC = mock(RequestDataValueProcessorAdaptor.class);
+        when(processorA.processUrl(any(HttpServletRequest.class), anyString()))
+                .thenReturn("http://localhost:8080/test");
+        when(processorB.processUrl(any(HttpServletRequest.class), anyString()))
+                .thenReturn("http://localhost:8080/test");
+        when(processorC.processUrl(any(HttpServletRequest.class), anyString()))
+                .thenReturn("http://localhost:9999/test");
+
+        compositeRequestDataValueProcessor =
+                new CompositeRequestDataValueProcessor(processorA, processorB, processorC);
+        compositeRequestDataValueProcessor.processUrl(request, "http://localhost:8080/test");
+
+        InOrder inOrder = inOrder(processorA, processorB, processorC);
+        inOrder.verify(processorA).processUrl(request, "http://localhost:8080/test");
+        inOrder.verify(processorB).processUrl(request, "http://localhost:8080/test");
+        inOrder.verify(processorC).processUrl(request, "http://localhost:8080/test");
+    }
+
+    @Test
+    public void testGetExtraHiddenFieldsInvokesProcessorsInReverseOrder() {
+        RequestDataValueProcessorAdaptor processorA = mock(RequestDataValueProcessorAdaptor.class);
+        RequestDataValueProcessorAdaptor processorB = mock(RequestDataValueProcessorAdaptor.class);
+        RequestDataValueProcessorAdaptor processorC = mock(RequestDataValueProcessorAdaptor.class);
+        when(processorA.getExtraHiddenFields(any(HttpServletRequest.class)))
+                .thenReturn(Collections.singletonMap("a", "1"));
+        when(processorB.getExtraHiddenFields(any(HttpServletRequest.class)))
+                .thenReturn(Collections.singletonMap("b", "1"));
+        when(processorC.getExtraHiddenFields(any(HttpServletRequest.class)))
+                .thenReturn(Collections.singletonMap("c", "1"));
+
+        compositeRequestDataValueProcessor =
+                new CompositeRequestDataValueProcessor(processorA, processorB, processorC);
+        compositeRequestDataValueProcessor.getExtraHiddenFields(request);
+
+        InOrder inOrder = inOrder(processorA, processorB, processorC);
+        inOrder.verify(processorC).getExtraHiddenFields(request);
+        inOrder.verify(processorB).getExtraHiddenFields(request);
+        inOrder.verify(processorA).getExtraHiddenFields(request);
     }
 
 }
