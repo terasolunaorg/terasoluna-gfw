@@ -15,6 +15,7 @@
  */
 package org.terasoluna.gfw.web.mvc.support;
 
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.LinkedHashMap;
@@ -52,8 +53,9 @@ public class CompositeRequestDataValueProcessor implements RequestDataValueProce
      */
     public CompositeRequestDataValueProcessor(RequestDataValueProcessor... processors) {
 
-        this.processors = Collections.unmodifiableList(Arrays.asList(processors));
-        List<RequestDataValueProcessor> reverse = Arrays.asList(processors);
+        this.processors = Collections
+                .unmodifiableList(new ArrayList<>(Arrays.asList(processors)));
+        List<RequestDataValueProcessor> reverse = new ArrayList<>(this.processors);
         Collections.reverse(reverse);
         this.reversedProcessors = Collections.unmodifiableList(reverse);
     }
